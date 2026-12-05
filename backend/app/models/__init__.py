@@ -1,0 +1,17 @@
+
+from app.models.user import User
+from app.models.user_profile import UserProfile
+from app.models.email_verification import EmailVerification
+from app.models.vehicle import Vehicle
+from app.models.user_document import UserDocument
+from app.models.vehicle_document import VehicleDocument
+
+
+__all__ = [
+    "User",
+    "UserProfile",
+    "EmailVerification",
+    "Vehicle",
+    "UserDocument",
+    "VehicleDocument",
+]

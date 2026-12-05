@@ -12,6 +12,7 @@ from sqlalchemy import (
     func
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import text
 
 from app.database.connection import Base
 
@@ -27,7 +28,7 @@ class User(Base):
         ),
         Index(
             "uq_users_email_lower",
-            func.lower("email"),
+            text("lower(email)"),
             unique=True
         ),
     )
