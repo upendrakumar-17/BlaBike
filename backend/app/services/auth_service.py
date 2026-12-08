@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.user import User
 from app.models.email_verification import EmailVerification
 
-from app.utils.password import hash_password
+from app.utils.password import hash_password, verify_password
 from app.utils.otp import generate_otp, hash_otp, get_otp_expiry
 
 from datetime import datetime, timezone, timedelta
@@ -26,6 +26,13 @@ class OTPResendCooldownError(Exception):
 class OTPAttemptsExceededError(Exception):
     pass
 class EmailAlreadyVerifiedError(Exception):
+    pass
+
+class InvalidCredentialsError(Exception):
+    pass
+class EmailNotVerifiedError(Exception):
+    pass
+class AccountNotActiveError(Exception):
     pass
 
 def register_user(
@@ -253,3 +260,40 @@ def resend_email_otp(
     except Exception:
         db.rollback()
         raise
+
+
+def login_user(
+    db: Session,
+    email: str,
+    password: str
+) -> User:
+
+    user = db.scalar(
+        select(User).where(
+            func.lower(User.email) == email.lower()
+        )
+    )
+
+    # Check user and password
+    if user is None or not verify_password(
+        password,
+        user.password_hash
+    ):
+        raise InvalidCredentialsError(
+            "Invalid email or password"
+        )
+
+    # Check email verification
+    if not user.is_email_verified:
+        raise EmailNotVerifiedError(
+            "Please verify your email before logging in"
+        )
+
+    # Check account status
+    if user.status != "active":
+        raise AccountNotActiveError(
+            "Your account is not active"
+        )
+
+    return user
+

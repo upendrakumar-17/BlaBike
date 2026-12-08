@@ -1,7 +1,7 @@
 
 from pwdlib import PasswordHash
 
-HASH_PASSWORD = True
+HASH_PASSWORD = False
 
 password_hash = PasswordHash.recommended()
 

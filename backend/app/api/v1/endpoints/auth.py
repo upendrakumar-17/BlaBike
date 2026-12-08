@@ -6,11 +6,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.schemas.auth import RegisterRequest
+from app.schemas.auth import RegisterRequest, VerifyEmailOTPRequest, LoginRequest
 from app.schemas.user import UserResponse
 from app.services.auth_service import (
     register_user,
-    DuplicateRegistrationError
+    DuplicateRegistrationError,
+    login_user,
+    InvalidCredentialsError,
+    EmailNotVerifiedError,
+    AccountNotActiveError
 )
 from app.services.email_service import send_verification_email
 from app.schemas.auth import VerifyEmailOTPRequest
@@ -24,6 +28,7 @@ from app.services.auth_service import (
     resend_email_otp,
     OTPResendCooldownError
 )
+from app.utils.security import create_access_token
 
 
 logger = logging.getLogger(__name__)
@@ -178,4 +183,50 @@ def resend_otp(
         raise HTTPException(
             status_code=503,
             detail="Unable to send verification email. Please try again later."
+        )
+
+
+@router.post("/login")
+def login(
+    request: LoginRequest,
+    db: Session = Depends(get_db)
+):
+    try:
+        user = login_user(
+            db=db,
+            email=request.email,
+            password=request.password
+        )
+
+        access_token, expires_in = create_access_token(
+            user_id=str(user.id)
+        )
+
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "expires_in": expires_in,
+            "user": {
+                "id": str(user.id),
+                "email": user.email,
+                "phone_number": user.phone_number
+            }
+        }
+
+    except InvalidCredentialsError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+
+    except EmailNotVerifiedError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email before logging in"
+        )
+
+    except AccountNotActiveError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is not active"
         )
