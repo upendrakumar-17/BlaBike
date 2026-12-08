@@ -29,6 +29,8 @@ from app.services.auth_service import (
     OTPResendCooldownError
 )
 from app.utils.security import create_access_token
+from app.api.dependencies import get_current_user
+from app.models.user import User
 
 
 logger = logging.getLogger(__name__)
@@ -230,3 +232,15 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account is not active"
         )
+
+
+@router.get("/me")
+def get_me(
+    current_user: User = Depends(get_current_user)
+):
+    return {
+        "id": str(current_user.id),
+        "email": current_user.email,
+        "phone_number": current_user.phone_number,
+        "status": current_user.status
+    }
