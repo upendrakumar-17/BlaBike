@@ -1,0 +1,181 @@
+
+import logging
+import smtplib
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.database.connection import get_db
+from app.schemas.auth import RegisterRequest
+from app.schemas.user import UserResponse
+from app.services.auth_service import (
+    register_user,
+    DuplicateRegistrationError
+)
+from app.services.email_service import send_verification_email
+from app.schemas.auth import VerifyEmailOTPRequest
+from app.services.auth_service import (
+    verify_email_otp,
+    OTPNotFoundError,
+    InvalidOTPError,
+    OTPExpiredError,
+    OTPAttemptsExceededError,
+    EmailAlreadyVerifiedError,
+    resend_email_otp,
+    OTPResendCooldownError
+)
+
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(
+    prefix="/auth",
+    tags=["Authentication"]
+)
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def register(
+    request: RegisterRequest,
+    db: Session = Depends(get_db)
+):
+
+    # Register user and generate OTP
+    try:
+        user, otp = register_user(
+            db=db,
+            email=str(request.email),
+            phone_number=request.phone_number,
+            password=request.password
+        )
+
+    except DuplicateRegistrationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email or phone number already registered"
+        )
+
+    # Send verification email
+    try:
+        send_verification_email(
+            email=user.email,
+            otp=otp
+        )
+
+    except (smtplib.SMTPException, OSError):
+        logger.exception(
+            "Verification email delivery failed for user ID %s",
+            user.id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Account created, but verification email delivery failed. "
+                "Please request a new verification email."
+            )
+        )
+
+    return user
+
+
+
+@router.post(
+    "/verify-email",
+    response_model=UserResponse
+)
+def verify_email(
+    request: VerifyEmailOTPRequest,
+    db: Session = Depends(get_db)
+):
+
+    try:
+        user = verify_email_otp(
+            db=db,
+            email=str(request.email),
+            otp=request.otp
+        )
+
+        return user
+
+    except OTPNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="User or active OTP not found"
+        )
+
+    except InvalidOTPError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid OTP"
+        )
+
+    except OTPExpiredError:
+        raise HTTPException(
+            status_code=400,
+            detail="OTP has expired"
+        )
+
+    except OTPAttemptsExceededError:
+        raise HTTPException(
+            status_code=429,
+            detail="Maximum OTP attempts exceeded"
+        )
+
+    except EmailAlreadyVerifiedError:
+        raise HTTPException(
+            status_code=409,
+            detail="Email is already verified"
+        )
+
+
+
+@router.post("/resend-otp")
+def resend_otp(
+    email: str,
+    db: Session = Depends(get_db)
+):
+    try:
+        user, otp = resend_email_otp(
+            db=db,
+            email=email
+        )
+
+        send_verification_email(
+            email=user.email,
+            otp=otp
+        )
+
+        return {
+            "message": "Verification OTP sent successfully"
+        }
+
+    except OTPNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    except EmailAlreadyVerifiedError:
+        raise HTTPException(
+            status_code=409,
+            detail="Email is already verified"
+        )
+
+    except OTPResendCooldownError:
+        raise HTTPException(
+            status_code=429,
+            detail="Please wait 60 seconds before requesting another OTP"
+        )
+
+    except (smtplib.SMTPException, OSError):
+        logger.exception("OTP email delivery failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to send verification email. Please try again later."
+        )
