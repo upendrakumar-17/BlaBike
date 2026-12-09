@@ -5,6 +5,7 @@ from app.models.email_verification import EmailVerification
 from app.models.vehicle import Vehicle
 from app.models.user_document import UserDocument
 from app.models.vehicle_document import VehicleDocument
+from app.models.refresh_token import RefreshToken
 
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "Vehicle",
     "UserDocument",
     "VehicleDocument",
+    "RefreshToken"
 ]

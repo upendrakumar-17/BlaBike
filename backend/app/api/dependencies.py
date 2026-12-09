@@ -3,12 +3,12 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jwt.exceptions import InvalidTokenError
+from jose.exceptions import JWTError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.models.user import User
-from app.core.security import decode_access_token
+from app.utils.security import decode_access_token
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -38,7 +38,7 @@ def get_current_user(
 
         user_uuid = UUID(user_id)
 
-    except (InvalidTokenError, ValueError, TypeError):
+    except (JWTError, ValueError, TypeError):
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_uuid).first()

@@ -29,3 +29,6 @@ class VerifyEmailOTPRequest(BaseModel):
         max_length=6,
         pattern=r"^\d{6}$"
     )
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(min_length=1)
